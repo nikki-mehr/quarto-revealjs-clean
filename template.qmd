@@ -1,81 +1,757 @@
 ---
-title: A title
-subtitle: A subtitle
-format: clean-revealjs
-author:
-  - name: Your Name
-    orcid: 0000-0000-0000-0000
-    email: alias@email.com
-    affiliations: Your Institution
+title: |
+  <span style="font-size:4rem; font-weight:500;">Predicting NYC Housing Prices</span>
+subtitle: "A Pecha Kucha journey into affordability, access, and what really drives price."
+author: "Nikki Mehr Seresht · Owen Huang · Joe Wu · Jingjing Wang · Yuki Zhang"
 date: last-modified
+
+project:
+  output-dir: _site   # <— not the project root
+
+format:
+  clean-revealjs:
+    transition: fade
+    slide-number: true
+    progress: true
+    controls: false
+    auto-slide: 20000   # 20 seconds per slide
+    auto-slide-stoppable: false
+    background-transition: fade
+    footer: "NYC Housing • L11G03"
+    math: mathjax
 ---
+## Inquiry & Motivation
 
-## Example slide
+**Our guiding question**
 
-### This is a subtitle
+> **Can we predict NYC housing prices using structural features and neighbourhood context?**
 
-Here we have some text that may run over several lines of the slide frame,
-depending on how long it is.
+**Why this matters**
 
-- first item 
-    - A sub item
+- Housing affordability shapes opportunity, mobility, and wellbeing.
+- Price transparency empowers fairer policy, savvier renters and buyers, and better planning.
+- A robust, interpretable model helps identify which levers move prices and by how much.
 
-Next, we'll brief review some theme-specific components.
+## Dataset Introduction
+**Overview**
 
-- Note that _all_ of the standard Reveal.js
-[features](https://quarto.org/docs/presentations/revealjs/)
-can be used with this theme, even if we don't highlight them here.
+- ~500 housing records (each row = one housing unit)
+- **16 variables**: numerical + categorical
+- **Dependent Variable**: Price of home
 
-## Additional theme classes
+**Key predictors**
 
-### Some extra things you can do with the clean theme
+- **Numeric (continuous)**: Lot Size, Living Area, Land Value, Percentage with College Education (Pct.College)
+- **Numeric (discrete)**: Bedrooms, Bathrooms, Rooms
+- **Binary Indicators (Yes/no)**: Central Air, New Construct, Waterfront
+- **Categorical**: Fuel Type, Heat Type, Sewer Type
 
-Special classes for emphasis
+## Data Preparation
 
-- `.alert` class for default emphasis, e.g. [important note]{.alert}.
-- `.fg` class for custom colour, e.g. [important note]{.fg style="--col: #e64173"}.
-- `.bg` class for custom background, e.g. [important note]{.bg style="--col: #e64173"}.
+- **Recoded categorical variables** for modelling readiness
+- **Case-by-case cleaning**  when strictly necessary to preserve sample size
 
-Cross-references
+### Dependent Variable Plots 
 
-- `.button` class provides a Beamer-like button, e.g.
-[[Summary]{.button}](#sec-summary)
-
-## Want more?
-
-### See our longer demo slides
-
-We've deliberarely kept this template lean, to get you up and running as fast as
-possible.
-
-We provide a separate
-[demo template](https://github.com/grantmcdermott/quarto-revealjs-clean-demo),
-with more examples for integrating code, tables, figures, etc.
-
-  - See the live demo slides
-  [here](https://grantmcdermott.com/quarto-revealjs-clean-demo/template.html).
-
-## Summary {#sec-summary}
-
-### A minimalist and elegant presentation theme
-
-The Quarto reveal.js clean theme aims to be a minimalist and elegant presention
-theme. Here are some options to get you started:
-
-Add the theme to an existing project.
-
-```{.bash}
-quarto install extension grantmcdermott/quarto-revealjs-clean
+```{r}
+#| label: setup
+#| include: false
+# Dependencies for data + plots
+library(ggplot2)
+library(dplyr)
+library(scales)
+library(patchwork)
+library(readxl)
 ```
 
-... or, create a new project using this slide deck as a lean template.
-
-```{.bash}
-quarto use template grantmcdermott/quarto-revealjs-clean
+```{r}
+#| label: import
+#| echo: false
+# Load NYC housing data
+housing <- read_excel("housing-prices-ge19.xlsx")
 ```
 
-... or, create a new project using the demo slide deck as a full template.
+```{r}
+#| label: side-by-side-plots
+#| echo: false
+# Create both plots side by side
 
-```{.bash}
-quarto use template grantmcdermott/quarto-revealjs-clean-demo
+# Histogram
+p_hist <- ggplot(housing, aes(x = Price)) +
+  geom_histogram(bins = 30, fill = "#64AEDC", colour = "#377692", alpha = 0.5) +
+  scale_x_continuous(
+    labels = scales::comma,
+    breaks = seq(0, 800000, by = 100000),
+    limits = c(0, 800000)
+  ) +
+  labs(
+    title = "Distribution of House Prices",
+    x = "Price (USD)",
+    y = "Number of Houses"
+  ) +
+  coord_cartesian(clip = "off", expand = FALSE) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    panel.grid.minor.y = element_blank(),
+    panel.grid.major.y = element_line(colour = "#F2F2F2"),
+    axis.line.x = element_line(colour = "black"),
+    axis.ticks.x = element_line(colour = "black"),
+    axis.ticks.length = unit(4, "pt"),
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    plot.margin = margin(0, 10, 0, 10)
+  )
+
+# Boxplot with summary
+nm <- names(housing)
+price_col <- if ("Price" %in% nm) "Price" else "price"
+five_vals  <- quantile(housing[[price_col]], c(0, .25, .5, .75, 1), na.rm = TRUE)
+five_names <- c("Min", "Q1", "Median", "Q3", "Max")
+top_df <- tibble::tibble(
+  pos   = 1:5,
+  stat  = five_names,
+  value = as.numeric(five_vals),
+  label = paste0(stat, "\n$", comma(round(value)))
+)
+
+p_top <- ggplot(top_df, aes(x = pos, y = 1, label = label)) +
+  geom_label(size = 3.6, fill = "white", colour = "black", label.size = 0.25, label.padding = unit(0.18, "lines")) +
+  xlim(0.5, 5.5) +
+  theme_void(base_size = 12) +
+  theme(plot.margin = margin(0, 0, 6, 0), panel.grid = element_blank())
+
+p_box <- ggplot(housing, aes(y = "Price", x = .data[[price_col]])) +
+  geom_boxplot(width = 0.3, outlier.alpha = 0.3, fill = "#64AEDC", colour = "#377692") +
+  scale_x_continuous(labels = comma) +
+  scale_y_discrete(expand = expansion(mult = c(0.2, 0.2))) +
+  labs(x = "Price (USD)", y = NULL) +
+  coord_cartesian(clip = "off") +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line.x = element_line(colour = "black"),
+    axis.ticks.x = element_line(colour = "black"),
+    plot.margin = margin(0, 5, 0, 5)
+  )
+
+p_box_full <- p_top / p_box + plot_layout(heights = c(1, 5)) + plot_annotation(title = "Box & Whisker with Five-Number Summary") & theme(plot.title = element_text(face = "bold", hjust = 0.5))
+
 ```
+
+::: {.columns .v-center style="column-gap:3rem;"}
+::: {.column width="48%"}
+```{r}
+#| echo: false
+#| fig-align: center
+#| fig-width: 7
+#| fig-height: 6
+# Left plot
+p_hist
+```
+:::
+
+::: {.column width="48%"}
+```{r}
+#| echo: false
+#| fig-align: center
+#| fig-width: 7
+#| fig-height: 6
+# Right plot
+p_box_full
+```
+:::
+:::
+
+## Visualisation of Numeric Independent Variables
+```{r}
+#| label: pairplot-with-group-corr
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-align: center
+#| fig-width: 30
+#| fig-height: 30
+
+library(GGally)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# ---- choose variables ----
+num_vars  <- c("Lot.Size", "Age", "Living.Area", "Land.Value", "Pct.College")
+other_num <- c("Bedrooms", "Bathrooms", "Rooms")   # numeric “other features”
+group_var <- "Waterfront"                          
+all_predictors <- c(num_vars, other_num)
+
+# subset & coerce
+df_sub <- housing %>%
+  select(all_of(all_predictors), Price, all_of(group_var)) %>%
+  mutate(across(all_of(group_var), as.factor)) %>%
+  drop_na()
+
+# Put Price last in the plotted columns
+plot_cols <- c(all_predictors, "Price")
+
+# ---- helper: stars for p-values ----
+p_stars <- function(p) {
+  if (is.na(p)) return("")
+  if (p < 0.001) return("***")
+  if (p < 0.01)  return("**")
+  if (p < 0.05)  return("*")
+  ""
+}
+
+# ---- custom upper-panel function: overall + by-group correlations ----
+panel_cor_by_group <- function(data, mapping, group = group_var, digits = 3, ...) {
+  x <- eval_data_col(data, mapping$x)
+  y <- eval_data_col(data, mapping$y)
+  g <- data[[group]]
+
+  # overall
+  overall <- suppressWarnings(cor.test(x, y))
+  lab <- sprintf("Corr: %0.*f%s",
+                 digits, overall$estimate,
+                 p_stars(overall$p.value))
+
+  # per-group
+  levs <- levels(as.factor(g))
+  lines <- c(lab)
+  cols  <- c("#111827") 
+
+  # colours for groups
+  grp_cols <- scales::hue_pal()(length(levs))
+
+  for (i in seq_along(levs)) {
+    keep <- which(g == levs[i] & !is.na(x) & !is.na(y))
+    if (length(keep) > 2) {
+      ct <- suppressWarnings(cor.test(x[keep], y[keep]))
+      l  <- sprintf("%s: %0.*f%s", levs[i], digits, ct$estimate, p_stars(ct$p.value))
+    } else {
+      l  <- sprintf("%s: n<3", levs[i])
+    }
+    lines <- c(lines, l)
+    cols  <- c(cols, grp_cols[i])
+  }
+
+  ggplot() +
+    annotate("text",
+             x = 0.5, y = seq(0.9, 0.9 - 0.08 * (length(lines)-1), by = -0.08),
+             label = lines, colour = cols, size = 10, fontface = c("bold", rep("plain", length(lines)-1))) +
+    theme_void()
+}
+
+# ---- build the ggpairs ----
+ggpairs(
+  df_sub,
+  columns = plot_cols,                         
+  mapping = aes(colour = .data[[group_var]], alpha = 0.6),
+  upper = list(continuous = function(data, mapping, ...) panel_cor_by_group(data, mapping, group = group_var, ...)),
+  lower = list(continuous = wrap("points", size = 0.9)),
+  diag  = list(continuous = wrap("densityDiag", alpha = 0.5))
+) +
+  theme_minimal(base_size = 23) +
+  theme(
+    axis.text.x = element_text(size = 14, angle = 45, hjust = 1),  # axis tick labels
+    axis.text.y = element_text(size = 14),
+    strip.text = element_text(size = 35, face = "bold"),           # facet headers / diagonals
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 14),
+    plot.subtitle = element_text(size = 16)
+  ) +
+  labs(
+    title = paste("Overall and within-group correlations by", group_var)
+  )
+```
+
+## Visualisation of Categoric Independent Variables
+- Homes with **gas** heating, **hot air** and **hot water** systems, and **public sewer** connections show the highest prices
+- Thus, higher prices coincide with modern, urban infrastructure.
+
+```{r}
+#| label: categorical-price-plot
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-align: center
+#| fig-width: 14
+#| fig-height: 6
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(scales)
+library(forcats)
+library(stringr)
+
+# --- Prepare data ---
+price_long <- housing %>%
+  select(Fuel.Type, Heat.Type, Sewer.Type, Price) %>%
+  filter(!is.na(Price)) %>%
+  pivot_longer(cols = c(Fuel.Type, Heat.Type, Sewer.Type),
+               names_to = "feature", values_to = "category") %>%
+  mutate(
+    feature = recode(feature,
+                     "Fuel.Type" = "Fuel Type",
+                     "Heat.Type" = "Heat Type",
+                     "Sewer.Type" = "Sewer Type"),
+    category = as.character(category)
+  ) %>%
+  filter(
+    !is.na(category),
+    !str_detect(category, regex("unknown|none", ignore_case = TRUE))
+  )
+
+price_stats <- price_long %>%
+  group_by(feature, category) %>%
+  summarise(
+    n          = n(),
+    mean_price = mean(Price, na.rm = TRUE),
+    sd_price   = sd(Price,  na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  group_by(feature) %>%
+  mutate(
+    se = sd_price / sqrt(pmax(n, 1)),
+    ci = 1.96 * se,
+    category = fct_reorder(category, mean_price)
+  ) %>%
+  ungroup()
+
+# --- Plot ---
+ggplot(price_stats, aes(x = category, y = mean_price)) +
+  geom_pointrange(aes(ymin = mean_price - ci, ymax = mean_price + ci,
+                      colour = category),
+                  fatten = 2, linewidth = 0.6, show.legend = FALSE) +
+  coord_flip() +
+  facet_wrap(~ feature, ncol = 3, scales = "free_y") +
+  scale_y_continuous(labels = dollar_format()) +
+  labs(
+    title = "Average Price by Category (95% CI)",
+    subtitle = "Excludes 'Unknown' and 'None' categories",
+    x = NULL,
+    y = "Avg Price (USD)"
+  ) +
+  theme_minimal(base_size = 16) +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(hjust = 0.5, size = 13),
+    axis.text.x = element_text(size = 12),
+    axis.text.y = element_text(size = 12),
+    panel.grid.minor = element_blank(),
+    strip.text = element_text(face = "bold", size = 14)
+  )
+```
+
+
+
+
+```{r}
+#| label: lm-setup
+#| include: false
+#| echo: false
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(car)
+library(broom)
+
+# Load data
+url="https://dasl.datadescription.com/download/data/3276"
+nyprice <- read.delim(url, sep = "\t", stringsAsFactors = FALSE)
+
+# Convert categorical predictors
+
+nyprice <- nyprice |>
+mutate(
+Fuel.Type = as.factor(Fuel.Type),
+Central.Air = as.factor(Central.Air),
+Sewer.Type = as.factor(Sewer.Type),
+Waterfront = as.factor(Waterfront),
+New.Construct = as.factor(New.Construct)
+)
+
+# Build multiple linear regression model
+
+lm_fit <- lm(Price ~ Lot.Size + Age + Living.Area + Bedrooms + Bathrooms +
+Pct.College + Land.Value + Central.Air + Fuel.Type + Sewer.Type +
+Waterfront + New.Construct, data = nyprice)
+
+# Extract summary metrics
+
+lm_glance <- glance(lm_fit)
+r2_val    <- lm_glance$r.squared
+adjr2_val <- lm_glance$adj.r.squared
+aic_val   <- lm_glance$AIC
+bic_val   <- lm_glance$BIC
+form_str  <- paste(deparse(formula(lm_fit)), collapse = " ")
+
+png("lm_residuals_vs_fitted.png", width = 1100, height = 700, res = 120)
+plot(lm_fit, which = 1)
+invisible(dev.off())
+
+png("lm_qqplot.png", width = 1100, height = 700, res = 120)
+plot(lm_fit, which = 2)
+invisible(dev.off())
+
+png("lm_scale_location.png", width = 1100, height = 700, res = 120)
+plot(lm_fit, which = 3)
+invisible(dev.off())
+```
+
+## Linear Model (Multiple Regression)
+### Purpose
+- Model **Price** using both numerical and categorical housing features.
+- Capture relationships and quantify effect sizes.
+- Balance **interpretability** and **predictive performance**.
+
+::: {.callout-note title="Final Model"}
+$$
+\begin{aligned}
+\text{Price } \sim\ &\text{Lot.Size} + \text{Age} + \text{Living.Area} \\
+&+ \text{Bedrooms} + \text{Bathrooms} + \text{Pct.College} \\
+&+ \text{Land.Value} + \text{Central.Air} + \text{Fuel.Type} \\
+&+ \text{Sewer.Type} + \text{Waterfront} +  \text{New.Construct}
+\end{aligned}
+$$
+:::
+
+## Assumptions check {.smaller}
+
+::::: columns
+::: column
+
+![](lm_residuals_vs_fitted){width="90%"}
+:::
+::: column
+![](lm_qqplot){width="90%"}
+:::
+:::::
+### Assumptions are met
+- Residuals random around 0 → [Linearity]{style="color:#1f77b4"} ✔️\
+- Q–Q plot follows diagonal → [Normality]{style="color:#ff7f0e"} ✔️\
+- Equal spread → [Homoscedasticity]{style="color:#2ca02c"} ✔️\
+- No autocorrelation → [Independence]{style="color:#9467bd"} ✔️\
+
+ 
+## Linear Regression Output {.smaller}
+
+**Model Summary**
+
+| Metric | Value |
+| :-------------- | ----------------------------------------------------: |
+| [AIC]{style="color:#036ffc"} | `r format(aic_val, big.mark = ",", digits = 1)` |
+| [BIC]{style="color:#732121"} | `r format(bic_val, big.mark = ",", digits = 1)` |
+| [R²]{style="color:#1fbf7a"} | `r format(r2_val, scientific = FALSE, digits = 4)` |
+| [Adjusted R²]{style="color:#6b03fc"} | `r format(adjr2_val, scientific = FALSE, digits = 4)` |
+
+**Main points**
+
+- **`r round(r2_val * 100, 1)`%** of all variation in housing prices is explained by this model
+- The [AIC]{style="color:#036ffc"} and [BIC]{style="color:#732121"} being similar indicate the model is balanced between predictive accuracy and complexity, it is well fitted and decently simple.
+- Statistically significant factors include living area, land value, lot size, number of bathrooms, fuel type, central air, waterfront and whether it was a new construction.
+- Price [increased]{style="color:#1fbf7a"} with larger lot sizes, greater living area, more bathrooms, higher land value, and if central air conditioning was installed.
+- Price [decreased]{style="color:#6b03fc"} if the house was older or had more bedrooms.
+
+
+## Stepwise Model (Both Directions - AIC)
+```{r}
+#| label: stepwise-setup
+#| include: false
+#| echo: false
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(car)
+library(broom)
+
+dat <- read.delim("housing-prices-ge19.txt", sep = "\t", stringsAsFactors = FALSE)
+dat <- dat |>
+  mutate(
+    across(c(Waterfront, New.Construct, Central.Air, Test), as.factor),
+    across(c(Fuel.Type, Heat.Type, Sewer.Type), as.factor)
+  )
+pred <- setdiff(names(dat), c("Price", "Test"))
+form_full <- as.formula(paste("Price ~", paste(pred, collapse = " + ")))
+M_full <- lm(form_full, data = dat)
+M_null <- lm(Price ~ 1, data = dat)
+
+# Stepwise
+fit <- step(M_null,
+            scope = list(lower = M_null, upper = M_full),
+            direction = "both",
+            trace = FALSE)
+
+# Metrics
+g <- glance(fit)
+AIC_val   <- g$AIC
+BIC_val   <- g$BIC
+R2_val    <- g$r.squared
+AdjR2_val <- g$adj.r.squared
+
+form_str <- paste(deparse(formula(fit)), collapse = " ")
+
+# Plots
+png("residuals_vs_fitted.png", width = 1100, height = 700, res = 120)
+plot(fit$fitted.values, resid(fit),
+     xlab = "Fitted values", ylab = "Residuals",
+     main = "Residuals vs Fitted")
+abline(h = 0, col = "red", lwd = 2)
+invisible(dev.off())
+
+png("qqplot.png", width = 1100, height = 700, res = 120)
+qqnorm(resid(fit), main = "Normal Q-Q Plot")
+qqline(resid(fit), col = "red", lwd = 2)
+invisible(dev.off())
+```
+### Purpose
+- Aim: balance **model fit** and **simplicity** by adding and removing predictors. \
+- Uses both [forward]{style="color:#d62728"} and [backward]{style="color:#d62728"} selection.\
+- Helps avoid **overfitting** by removing uninformative variables.
+
+::: {.callout-note title="Final Model"}
+$$
+\begin{aligned}
+\text{Price } \sim\ &\text{Living.Area} + \text{Land.Value} + \text{Bathrooms} \\
+&+ \text{Waterfront} + \text{New.Construct} + \text{Heat.Type} \\
+&+ \text{Lot.Size} + \text{Central.Air} + \text{Age} \\
+&+ \text{Rooms} + \text{Bedrooms}
+\end{aligned}
+$$
+:::
+
+
+## Stepwise Model (Assumption Checks) {.smaller}
+
+::::: columns
+::: column
+![](residuals_vs_fitted.png){width="90%"}
+:::
+
+::: column
+![](qqplot.png){width="90%"}
+:::
+:::::
+
+### Assumptions are met!
+- Residuals scattered → [Linearity]{style="color:#1f77b4"} ✔️\
+- Q–Q plot follows diagonal → [Normality]{style="color:#ff7f0e"} ✔️\
+- Equal spread → [Homoscedasticity]{style="color:#2ca02c"} ✔️\
+- Observations independent → [Independence]{style="color:#9467bd"} ✔️
+
+## Stepwise Model (Results) {.smaller}
+**Model Summary**
+
+| Metric | Value |
+|:-----------------------------------------------------|-----------------:|
+| [AIC]{style="color:#1f77b4"} | `r format(AIC_val, big.mark = ",", scientific = FALSE, digits = 1)` |
+| [BIC]{style="color:#ff7f0e"} | `r format(BIC_val, big.mark = ",", scientific = FALSE, digits = 1)` |
+| [R²]{style="color:#2ca02c"} | `r format(R2_val, scientific = FALSE, digits = 4)` |
+
+**Key Insights**
+
+- Explains ≈ [`r round(R2_val * 100, 1)`%]{style="color:#2ca02c"} of price variation.\
+- AIC and BIC are nearly identical → the model captures explanatory power without unnecessary complexity.
+- ↑ Positive: **Living.Area**, **Land.Value**, **Waterfront**, **Central.Air**, **Lot.Size**, **Rooms**.\
+- ↓ Negative: **Age**, **New.Construct**, **Bedrooms**.\
+- [Stepwise]{style="color:#d62728"} model → strong fit, low [AIC]{style="color:#1f77b4"} / [BIC]{style="color:#ff7f0e"}, simple and interpretable.
+
+
+
+## Exhaustive Model
+```{r}
+#| label: exhaustive-setup
+#| include: false
+#| echo: false
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(leaps)
+library(broom)
+
+#Data Preprocessing 
+df <- read.delim("housing-prices-ge19.txt", sep = "\t", stringsAsFactors = FALSE)
+df <- df %>%
+  mutate(
+    across(c(Waterfront, New.Construct, Central.Air, Test), as.factor),
+    across(c(Fuel.Type, Heat.Type, Sewer.Type), as.factor)
+  )
+
+train <- df %>% filter(Test == 0)
+test  <- df %>% filter(Test == 1)
+preds <- setdiff(names(df), c("Price", "Test"))
+form  <- as.formula(paste("Price ~", paste(preds, collapse = " + ")))
+
+#Model Matrix
+X_train <- model.matrix(form, data = train)[, -1, drop = FALSE]
+colnames(X_train) <- make.names(colnames(X_train))
+y_train <- train$Price
+
+
+zero_var <- which(apply(X_train, 2, function(x) length(unique(x)) <= 1))
+if (length(zero_var) > 0) X_train <- X_train[, -zero_var, drop = FALSE]
+
+#Exhaustive Model Selection
+set.seed(123)
+regfit <- regsubsets(x = X_train, y = y_train,
+                     nbest = 1, nvmax = ncol(X_train),
+                     method = "exhaustive")
+regsum <- summary(regfit)
+best_size <- which.min(regsum$bic)
+best_mask <- regsum$outmat[best_size, ] == "*"
+best_features <- colnames(X_train)[best_mask]
+
+# Final Model
+df_train_final <- as.data.frame(cbind(Price = y_train, X_train[, best_features, drop = FALSE]))
+final_formula  <- as.formula(paste("Price ~", paste(best_features, collapse = " + ")))
+final_lm <- lm(final_formula, data = df_train_final)
+
+#Model Evaluation 
+metrics <- glance(final_lm)
+AIC_val   <- metrics$AIC
+BIC_val   <- metrics$BIC
+R2_val    <- metrics$r.squared
+AdjR2_val <- metrics$adj.r.squared
+aic_val_str  <- format(AIC(final_lm), digits = 1)
+bic_val_str  <- format(BIC(final_lm), digits = 1)
+r2_val_str   <- format(summary(final_lm)$r.squared, digits = 4)
+adjr2_val_str <- format(summary(final_lm)$adj.r.squared, digits = 4)
+
+# Build a clean model formula label
+full_model_label <- sprintf(
+  "Price ~ %s",
+  paste(best_features, collapse = " + ")
+)
+
+#Visualization: Diagnostic Plots
+# Residuals vs Fitted
+png("residuals_vs_fitted_exhaustive.png", width = 1100, height = 700, res = 120)
+with(
+  data.frame(fit = fitted(final_lm), res = resid(final_lm)),
+  {
+    plot(
+      fit, res,
+      xlab = "Fitted Values",
+      ylab = "Residuals",
+      main = "Residuals vs Fitted (Exhaustive Model)",
+      pch = 21,                      
+      bg = rgb(0.8, 0.3, 0.2, 0.4), 
+      col = "black",                
+      cex = 1.2,                     
+      bty = "l"                      
+    )
+    abline(h = 0, col = "#d62728", lwd = 2, lty = 2)
+    grid(col = "gray85", lty = "dotted")              
+  }
+)
+invisible(dev.off())
+
+# Q-Q Plot
+png("qqplot_exhaustive.png", width = 1100, height = 700, res = 120)
+qqnorm(
+  resid(final_lm),
+  main = "Normal Q-Q Plot (Exhaustive Model)",
+  pch = 21,
+  bg = rgb(0.2, 0.6, 0.8, 0.4),  
+  col = "black",
+  cex = 1.2,
+  bty = "l"
+)
+qqline(resid(final_lm), col = "#d62728", lwd = 2, lty = 2)  # 
+grid(col = "gray85", lty = "dotted")
+invisible(dev.off())
+```
+
+### Purpose
+- The **exhaustive search** method was applied to identify the most informative predictors by minimising the BIC.
+- Unlike stepwise procedures, this approach evaluates **all possible predictor combinations**, ensuring the selection of the **globally optimal model**.
+
+::: {.callout-note title="Final Model"}
+$$
+\begin{aligned}
+\text{Price } \sim\ &\text{Lot.Size} + \text{Waterfront} + \text{Land.Value} \\
+&+ \text{New.Construct} + \text{Heat.Type.Hot.Air} + \text{Living.Area} \\
+&+ \text{Bedrooms} + \text{Bathrooms} \\
+\end{aligned}
+$$
+:::
+## Exhaustive Model (Assumption Checks) {.smaller}
+::::: columns
+::: column
+![](residuals_vs_fitted_exhaustive.png){width="90%"}
+:::
+
+::: column
+![](qqplot_exhaustive.png){width="95%"}
+:::
+:::::
+### Assumptions are met!
+- Residuals centered around zero → [Linearity]{style="color:#1f77b4"} ✔️\
+- Q–Q plot close to diagonal → [Normality]{style="color:#ff7f0e"} ✔️\
+- Roughly constant variance → [Homoscedasticity]{style="color:#2ca02c"} ✔️ 
+- No structure in residuals → [Independence]{style="color:#9467bd"} ✔️
+
+## Exhaustive Model (Results) {.smaller}
+**Model Summary**
+
+| Metric        | AIC                 | BIC                 | R²         | Adj. R²     |
+|---------------|---------------------|---------------------|------------|------------:|
+| **Value**     | `r aic_val_str`     | `r bic_val_str`     | `r r2_val_str` | `r adjr2_val_str` |
+
+**Key Insights & Variable Influence**
+
+- The model explains approximately **`r round(R2_val * 100, 1)`%** of the variation in housing prices.  
+- The **low BIC** confirms a well-balanced tradeoff between model fit and complexity.
+
+| Variable             | Influence (%) |
+|:----------------------|--------------:|
+| Living.Area           | 44.9 % |
+| Land.Value            | 27.3 % |
+| Waterfront            | 10.4 % |
+| New.Construct         |  6.6 % |
+| Central.Air           |  6.4 % |
+| Heat.TypeHot.Air      |  4.5 % |
+
+
+- `Living.Area` and `Land.Value` dominate, together accounting for **over 70%** of total standardized effect.
+
+
+## Model Comparison (10 Folds Cross Validation)
+TODO this slide
+
+## Final Model Selection & Summary
+
+- I think Stepwise would be the best, since it has the strongest overall performance: low AIC/BIC, stable R², and high interpretability.
+- The Exhaustive model doesn’t significantly outperform Stepwise but is more complex to justify.
+- The Linear model is useful as a benchmark, but overfitted and less parsimonious.
+
+## Interpretation of Results
+TODO this slide
+
+## Data Limitations
+### Even the best models are only as good as the data beneath them.
+
+::: {.callout-warning title="⚙️ Sample Size & Multicollinearity"}
+~500 records → limited power; correlated features (e.g. *Living.Area*, *Land.Value*) may blur true effects.
+:::
+
+::: {.callout-note title="🏙️ Context & Spatial Bias"}
+NYC-only data; may not generalise to suburban or rural housing markets.
+:::
+
+::: {.callout-important title="📊 Model Complexity"}
+Linear form overlooks non-linear and interaction effects — e.g. *Land.Value* amplifying *Living.Area*.
+:::
+
+::: {.callout-tip title="📉 Missing / Proxy Variables"}
+Omitted demographic or economic factors (income, transport) force reliance on imperfect proxies like *Pct.College* or *Heating Type*.
+:::
+
+
+## Conclusion and Key Findings
+TODO this slide
+add potential applications of this
